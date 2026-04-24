@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QuickShare P2P</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root { --primary: #4f46e5; --bg: #f8fafc; --text: #1e293b; }
+        body { font-family: sans-serif; background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 20px; }
+        .card { background: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); max-width: 400px; width: 100%; text-align: center; }
+        #qrcode { background: white; padding: 10px; display: inline-block; margin: 20px 0; border: 1px solid #ddd; }
+        input[type="text"] { width: 80%; padding: 10px; margin: 10px 0; border: 1px solid #cbd5e1; border-radius: 5px; }
+        button { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .hidden { display: none; }
+        #status { font-weight: bold; margin: 15px 0; color: var(--primary); }
+        progress { width: 100%; height: 20px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>P2P File Transfer</h2>
+    <div id="status">Initializing...</div>
+
+    <div id="setup-area">
+        <p>Your ID: <span id="my-id">...</span></p>
+        <div id="qrcode"></div>
+        <p>Scan to connect or enter ID manually:</p>
+        <input type="text" id="peer-id-input" placeholder="Enter Friend's ID">
+        <button onclick="connectToPeer()">Connect</button>
+    </div>
+
+    <div id="transfer-area" class="hidden">
+        <input type="file" id="file-input">
+        <button onclick="sendFile()">Send File</button>
+        <div id="file-info"></div>
+    </div>
+</div>
+
+<script>
+    const statusEl = document.getElementById('status');
+    const myIdEl = document.getElementById('my-id');
+    const qrEl = document.getElementById('qrcode');
+    
+    // 1. Initialize Peer
+    const peer = new Peer(); 
+
+    peer.on('open', (id) => {
+        myIdEl.innerText = id;
+        statusEl.innerText = "Ready to Connect";
+        // Generate QR code containing the ID
+        new QRCode(qrEl, {
+            text: id,
+            width: 160,
+            height: 160
+        });
+    });
+
+    let conn;
+
+    // 2. Handle Incoming Connections (Receiver)
+    peer.on('connection', (connection) => {
+        conn = connection;
+        setupReady();
+    });
+
+    // 3. Initiate Connection (Sender)
+    function connectToPeer() {
+        const peerId = document.getElementById('peer-id-input').value;
+        if (!peerId) return alert("Please enter an ID");
+        
+        conn = peer.connect(peerId);
+        setupReady();
+    }
+
+    function setupReady() {
+        conn.on('open', () => {
+            statusEl.innerText = "Connected!";
+            document.getElementById('setup-area').classList.add('hidden');
+            document.getElementById('transfer-area').classList.remove('hidden');
+        });
+
+        // 4. Handle Receiving Files
+        conn.on('data', (data) => {
+            if (data.file) {
+                const blob = new Blob([data.file], { type: data.type });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = data.name;
+                a.click();
+                statusEl.innerText = "File Received: " + data.name;
+            }
+        });
+    }
+
+    // 5. Send File Logic
+    function sendFile() {
+        const fileInput = document.getElementById('file-input');
+        const file = fileInput.files[0];
+        
+        if (file && conn && conn.open) {
+            statusEl.innerText = "Sending...";
+            conn.send({
+                file: file,
+                name: file.name,
+                type: file.type
+            });
+            statusEl.innerText = "Sent Successfully!";
+        }
+    }
+</script>
+
+</body>
+</html>
